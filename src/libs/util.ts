@@ -2,7 +2,7 @@
 // cookie保存的天数
 import config from '@/config'
 import { forEach, objEqual } from '@/libs/tools'
-import type { AppRoute, MenuItem, ShowTitleOptions } from '@/types'
+import type { AppRoute, MenuItem, RouteMeta, ShowTitleOptions } from '@/types'
 
 const { title } = config
 
@@ -22,14 +22,6 @@ export const hasChild = (item: MenuItem): boolean => {
   return !!(item.children && item.children.length !== 0)
 }
 
-const showThisMenuEle = (): boolean => {
-  return true
-  // if (item.meta && item.meta.access && item.meta.access.length) {
-  //   if (hasOneOf(item.meta.access, access)) return true
-  //   else return false
-  // } else return true
-}
-
 export const getMenuByRouter = (list: AppRoute[], access: string[]): MenuItem[] => {
   const res: MenuItem[] = []
   forEach(list, (item: AppRoute) => {
@@ -39,7 +31,7 @@ export const getMenuByRouter = (list: AppRoute[], access: string[]): MenuItem[] 
         path: item.path,
         meta: item.meta
       }
-      if ((hasChild(item as MenuItem) || item.meta?.showAlways) && showThisMenuEle(item as MenuItem, access)) {
+      if (hasChild(item as MenuItem) || item.meta?.showAlways) {
         obj.children = getMenuByRouter(item.children || [], access)
       }
       if (item.meta?.href) obj.href = item.meta.href
@@ -118,9 +110,8 @@ export const showTitle = (item: MenuItem, vm?: ShowTitleOptions): string => {
   
   // 启用多语言支持
   if (title.includes('{{') && title.includes('}}')) {
-    return title.replace(/({{[\s\S]+?}})/, (m, str) => str.split(/[{}]/)[1].trim().replace(/\./g, '-'))
-  } else if (item.meta?.__titleIsFunction__) {
-    return (item as MenuItem & { __titleIsFunction__: (_vm?: ShowTitleOptions) => string }).__titleIsFunction__(vm)
+    return title.replace(/({{[\s\S]+?}})/, (_m, str) => str.slice(2, -2).trim().replace(/\./g, '-'))
+
   } else {
     // 使用 i18n 翻译
     return (vm && (vm as ShowTitleOptions).$t) ? (vm as ShowTitleOptions).$t(title) : title
@@ -161,16 +152,6 @@ export const localRead = (key: string): string => {
 
 // scrollTop animation
 export const scrollTop = (el: HTMLElement | Window, from = 0, to: number, duration = 500, endCallback?: () => void): void => {
-  if (!window.requestAnimationFrame) {
-    (window as Window & typeof globalThis & { webkitRequestAnimationFrame?: FrameRequestCallback, mozRequestAnimationFrame?: FrameRequestCallback, msRequestAnimationFrame?: FrameRequestCallback }).requestAnimationFrame = (
-      (window as Window & typeof globalThis & { webkitRequestAnimationFrame?: FrameRequestCallback, mozRequestAnimationFrame?: FrameRequestCallback, msRequestAnimationFrame?: FrameRequestCallback }).webkitRequestAnimationFrame ||
-      (window as Window & typeof globalThis & { webkitRequestAnimationFrame?: FrameRequestCallback, mozRequestAnimationFrame?: FrameRequestCallback, msRequestAnimationFrame?: FrameRequestCallback }).mozRequestAnimationFrame ||
-      (window as Window & typeof globalThis & { webkitRequestAnimationFrame?: FrameRequestCallback, mozRequestAnimationFrame?: FrameRequestCallback, msRequestAnimationFrame?: FrameRequestCallback }).msRequestAnimationFrame ||
-      function (callback: () => void) {
-        return window.setTimeout(callback, 1000 / 60)
-      }
-    )
-  }
   const difference = Math.abs(from - to)
   const step = Math.ceil(difference / duration * 50)
 
@@ -186,7 +167,7 @@ export const scrollTop = (el: HTMLElement | Window, from = 0, to: number, durati
     }
 
     if (el === window) {
-      (el as Window).scrollTo(d, d)
+      (el as Window).scrollTo(window.scrollX, d)
     } else {
       (el as HTMLElement).scrollTop = d
     }
@@ -257,7 +238,8 @@ export const findNodeDownward = (ele: HTMLElement, tag: string): HTMLElement | n
     while (++i < len) {
       const child = ele.childNodes[i] as HTMLElement
       if (child.tagName === tagName) return child
-      else return findNodeDownward(child, tag)
+      const descendant = findNodeDownward(child, tag)
+      if (descendant) return descendant
     }
   }
   return null
@@ -273,7 +255,6 @@ export const getRouteTitleHandled = (route: AppRoute): AppRoute => {
   let title = ''
   if (meta?.title) {
     if (typeof meta.title === 'function') {
-      ;(meta as RouteMeta & { __titleIsFunction__?: boolean }).__titleIsFunction__ = true
       title = (meta.title as (_r: AppRoute) => string)(router)
     } else title = meta.title as string
   }
@@ -300,6 +281,27 @@ export const setTitle = (routeItem: AppRoute, vm?: ShowTitleOptions): void => {
   const resTitle = pageTitle ? `${pageTitle} - ${title}` : title
 
   window.document.title = resTitle
+}
+
+// Element Plus 会在挂载时把超出控件范围的数值写回配置。
+export function sliderBounds(value: number, min: number, max: number) {
+  return {
+    min: Math.min(value, min),
+    max: Math.max(value, max),
+    showStops: value >= min && value <= max
+  }
+}
+
+export function formatActions(actions: unknown, fallback = ''): string {
+  if (!Array.isArray(actions)) return fallback
+  return actions.map((action: unknown) => {
+    if (typeof action === 'string') return action
+    if (action && typeof action === 'object') {
+      if ('cmd' in action && action.cmd) return 'cmd: ' + action.cmd
+      if ('key' in action && action.key) return 'key: ' + action.key
+    }
+    return JSON.stringify(action)
+  }).join(' → ')
 }
 
 /**

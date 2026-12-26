@@ -9,10 +9,10 @@
       class="drop-menu-a"
       type="text"
       @mouseenter="handleMouseenter($event, children)"
-      :style="{ textAlign: !hideTitle ? 'left' : '' }"
+      :style="{ textAlign: !hideTitle ? 'left' : undefined }"
     >
       <el-icon :size="rootIconSize" :color="textColor">
-        <component :is="getIcon(parentItem.icon)" />
+        <component :is="getIcon(parentItem.meta?.icon)" />
       </el-icon>
       <span class="menu-title" v-if="!hideTitle">{{ getTitle(parentItem) }}</span>
       <el-icon style="float: right; margin-top: 2px" v-if="!hideTitle" :size="16">
@@ -29,8 +29,8 @@
             @on-click="handleClick"
           />
           <el-dropdown-item v-else :command="child.name">
-            <el-icon v-if="child.icon" :size="iconSize" style="margin-right: 5px">
-              <component :is="getIcon(child.icon)" />
+            <el-icon v-if="child.meta?.icon" :size="iconSize" style="margin-right: 5px">
+              <component :is="getIcon(child.meta?.icon)" />
             </el-icon>
             <span class="menu-title">{{ getTitle(child) }}</span>
           </el-dropdown-item>
@@ -91,7 +91,7 @@ const props = defineProps({
 const emit = defineEmits(['on-click'])
 
 const { t } = useI18n()
-const placement = ref('right-end')
+const placement = ref<'right-start' | 'right-end'>('right-end')
 
 const children = computed(() => {
   return props.parentItem.children || []
@@ -125,8 +125,8 @@ const iconMap = {
   Microphone
 }
 
-const getIcon = (iconName: string) => {
-  return iconMap[iconName as keyof typeof iconMap] || null
+const getIcon = (iconName?: string) => {
+  return iconName && iconMap[iconName as keyof typeof iconMap] || null
 }
 
 const handleClick = (name: string) => {

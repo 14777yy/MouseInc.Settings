@@ -46,6 +46,7 @@ export default [
   },
   {
     path: '/gesture',
+    redirect: '/gesture/settings',
     name: 'gesture',
     meta: {
       icon: 'Setting',
@@ -102,6 +103,7 @@ export default [
   },
   {
     path: '/other',
+    redirect: '/other/edge',
     name: 'other',
     meta: {
       icon: 'Operation',
@@ -168,6 +170,7 @@ export default [
   {
     path: '/:pathMatch(.*)*',
     name: 'error_404',
+    meta: { hideInMenu: true },
     redirect: '/switch'
   }
 ]

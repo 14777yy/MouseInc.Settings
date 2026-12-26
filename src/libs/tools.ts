@@ -153,40 +153,16 @@ export const getExplorer = (): string | undefined => {
 /**
  * @description 绑定事件 on(element, event, handler)
  */
-export const on = (function () {
-  if (document.addEventListener) {
-    return function (element: HTMLElement | Document, event: string, handler: EventListener): void {
-      if (element && event && handler) {
-        element.addEventListener(event, handler, false)
-      }
-    }
-  } else {
-    return function (element: HTMLElement | Document, event: string, handler: EventListener): void {
-      if (element && event && handler) {
-        (element as HTMLElement).attachEvent('on' + event, handler)
-      }
-    }
-  }
-})()
+export const on = (element: HTMLElement | Document, event: string, handler: EventListener): void => {
+  element.addEventListener(event, handler)
+}
 
 /**
  * @description 解绑事件 off(element, event, handler)
  */
-export const off = (function () {
-  if (document.removeEventListener) {
-    return function (element: HTMLElement | Document, event: string, handler: EventListener): void {
-      if (element && event) {
-        element.removeEventListener(event, handler, false)
-      }
-    }
-  } else {
-    return function (element: HTMLElement | Document, event: string, handler: EventListener): void {
-      if (element && event) {
-        (element as HTMLElement).detachEvent('on' + event, handler)
-      }
-    }
-  }
-})()
+export const off = (element: HTMLElement | Document, event: string, handler: EventListener): void => {
+  element.removeEventListener(event, handler)
+}
 
 /**
  * 判断一个对象是否存在key，如果传入第二个参数key，则是判断这个obj对象是否存在key这个属性
@@ -205,7 +181,7 @@ export const hasKey = <T extends Record<string, unknown>>(obj: T, key?: string):
  * @param {*} obj2 对象
  * @description 判断两个对象是否相等，这两个对象的值只能是数字或字符串
  */
-export const objEqual = <T extends Record<string, string | number>>(obj1: T, obj2: T): boolean => {
+export const objEqual = <T extends Record<string, unknown>>(obj1: T, obj2: T): boolean => {
   const keysArr1 = Object.keys(obj1)
   const keysArr2 = Object.keys(obj2)
   if (keysArr1.length !== keysArr2.length) return false

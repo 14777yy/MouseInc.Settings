@@ -39,7 +39,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import beautify from 'js-beautify'
+import { js_beautify } from 'js-beautify/js/lib/beautify.js'
 import { ElMessage } from 'element-plus'
 import { CopyDocument } from '@element-plus/icons-vue'
 import { highlightJSON } from '@/libs/util'
@@ -93,20 +93,21 @@ const action_list = computed<ActionItem[]>(() => [
 ])
 
 const stringify = (data: unknown): string => {
-  return beautify.js(JSON.stringify(data), {
+  return js_beautify(JSON.stringify(data), {
     indent_size: 4,
     indent_with_tabs: true,
     eol: '\r\n'
   })
 }
 
-const copy = (data: unknown) => {
+const copy = async (data: unknown) => {
   const text = stringify(data)
-  navigator.clipboard.writeText(text).then(() => {
+  try {
+    await navigator.clipboard.writeText(text)
     ElMessage.success(t('copy_ok'))
-  }).catch(() => {
+  } catch {
     ElMessage.error(t('copy_error'))
-  })
+  }
 }
 </script>
 

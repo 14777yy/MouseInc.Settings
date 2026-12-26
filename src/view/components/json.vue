@@ -28,7 +28,7 @@
                     <span>{{ $t('parameters') || 'Parameters' }}</span>
                   </div>
                   
-                  <template v-for="(arg, argIndex) in item">
+                  <template v-for="(_, argIndex) in item">
                     <div v-if="argIndex !== 0" :key="argIndex" class="arg-item">
                       <el-input v-model="item[argIndex]" placeholder="Value" @change="updateContentFromUI">
                         <template #append>
@@ -118,9 +118,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, onMounted, computed } from 'vue'
+import { ref, watch, computed } from 'vue'
 import { js_beautify } from 'js-beautify/js/lib/beautify.js'
 import { Plus, Delete, MagicStick, Check } from '@element-plus/icons-vue'
+import { useI18n } from 'vue-i18n'
 import { jsonrepair } from 'jsonrepair'
 
 const props = defineProps<{ 
@@ -131,6 +132,19 @@ const props = defineProps<{
 const emit = defineEmits<{ 
   (_e: 'on-input', _value: string[][]): void 
 }>()
+
+const { t } = useI18n()
+const valid = computed(() => !errorMsg.value)
+defineExpose({ valid })
+
+function parseActions(source: string): string[][] {
+  const parsed: unknown = JSON.parse(source)
+  if (!Array.isArray(parsed) || !parsed.every(action =>
+    Array.isArray(action) && action.every(arg => typeof arg === 'string') && action[0]?.trim())) {
+    throw new Error(t('invalid_actions'))
+  }
+  return parsed
+}
 
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
 const overlayRef = ref<HTMLDivElement | null>(null)
@@ -146,6 +160,7 @@ const stringify = (data: string[][]): string => {
 const args = ref('')
 const tab = ref('0')
 const collapseIndex = ref<string>('0')
+watch(collapseIndex, () => { args.value = '' })
 const selectActions = ref<string[]>(['SendKeys'])
 const errorMsg = ref('')
 const isRepairable = ref(false)
@@ -196,31 +211,27 @@ const syncScroll = () => {
   }
 }
 
-const initData = () => {
-  cloneValue.value = JSON.parse(JSON.stringify(props.value || []))
-  content.value = stringify(cloneValue.value)
-}
-
-onMounted(initData)
-
-watch(() => props.editing, (val) => {
-  if (val) {
-    initData()
-    tab.value = '0'
-    collapseIndex.value = '0'
+// 旧配置可能包含无效动作。保留原文供修正，避免把无效项传给可视化编辑器。
+watch([() => props.editing, () => props.value], ([editing, value]) => {
+  if (!editing) return
+  args.value = ''
+  collapseIndex.value = '0'
+  isRepairable.value = false
+  content.value = stringify(value ?? [])
+  try {
+    cloneValue.value = parseActions(content.value)
     errorMsg.value = ''
-    isRepairable.value = false
+    tab.value = '0'
+  } catch {
+    cloneValue.value = []
+    errorMsg.value = t('invalid_actions')
+    tab.value = '1'
   }
-})
-
-watch(() => props.value, (newVal) => {
-  if (JSON.stringify(newVal) !== JSON.stringify(cloneValue.value)) {
-    cloneValue.value = JSON.parse(JSON.stringify(newVal || []))
-    content.value = stringify(cloneValue.value)
-  }
-}, { deep: true })
+}, { immediate: true, deep: true })
 
 const updateContentFromUI = () => {
+  errorMsg.value = ''
+  isRepairable.value = false
   content.value = stringify(cloneValue.value)
   emit('on-input', cloneValue.value)
 }
@@ -253,24 +264,22 @@ const addAction = () => {
 const handleRawInput = () => {
   const rawValue = content.value
   if (!rawValue.trim()) {
-    errorMsg.value = ''
+    errorMsg.value = t('invalid_actions')
     isRepairable.value = false
     return
   }
 
   try {
-    const parsed = JSON.parse(rawValue)
+    const parsed = parseActions(rawValue)
     errorMsg.value = ''
     isRepairable.value = false
-    if (JSON.stringify(parsed) !== JSON.stringify(cloneValue.value)) {
-      cloneValue.value = parsed
-      emit('on-input', parsed)
-    }
+    cloneValue.value = parsed
+    emit('on-input', parsed)
   } catch (origErr) {
     // 原生解析失败，尝试修复
     try {
       const repaired = jsonrepair(rawValue)
-      JSON.parse(repaired) // 验证修复后是否真的有效
+      parseActions(repaired) // 验证修复后是否真的有效
       isRepairable.value = true
       errorMsg.value = (origErr as Error).message
     } catch {
@@ -284,7 +293,7 @@ const handleRawInput = () => {
 const forceRepair = () => {
   try {
     const repaired = jsonrepair(content.value)
-    const parsed = JSON.parse(repaired)
+    const parsed = parseActions(repaired)
     content.value = stringify(parsed)
     cloneValue.value = parsed
     emit('on-input', parsed)
@@ -413,7 +422,7 @@ const actions = ref([
       { value: 'urlencode', label: 'urlencode', children: [{ value: '%clipboard%', label: '%clipboard%' }] },
       { value: 'urldecode', label: 'urldecode', children: [{ value: '%clipboard%', label: '%clipboard%' }] },
       { value: 'md5', label: 'md5', children: [{ value: '%clipboard%', label: '%clipboard%' }] },
-      { value: 'sha1', label: 'sha1', children: [{ value: 'sha1', label: 'sha1' }] },
+      { value: 'sha1', label: 'sha1', children: [{ value: '%clipboard%', label: '%clipboard%' }] },
       { value: 'sha256', label: 'sha256', children: [{ value: '%clipboard%', label: '%clipboard%' }] },
       { value: 'qrcode', label: 'qrcode', children: [{ value: '%clipboard%', label: '%clipboard%' }] },
       { value: 'CyberChef', label: 'CyberChef', children: [{ value: '%clipboard%', label: '%clipboard%' }] }

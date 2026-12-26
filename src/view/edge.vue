@@ -24,7 +24,7 @@
       <el-table :data="edge_data" stripe class="modern-table" style="width: 100%">
         <el-table-column :label="$t('valid')" width="70" align="center">
           <template #default="{ row }">
-            <el-switch v-model="row.Valid" size="small" @change="oncheck(row.Location, $event)" />
+            <el-switch v-model="row.Valid" size="small" @change="oncheck(row.Location, $event === true)" />
           </template>
         </el-table-column>
 
@@ -44,19 +44,19 @@
 
         <el-table-column :label="$t('upactions')" prop="UpActions" width="300">
           <template #default="{ row }">
-            <span class="actions-text" v-html="highlightJSON(formatActions(row.UpActions))" :title="formatActions(row.UpActions)"></span>
+            <span class="actions-text" v-html="highlightJSON(formatActions(row.UpActions, $t('no_actions')))" :title="formatActions(row.UpActions, $t('no_actions'))"></span>
           </template>
         </el-table-column>
 
         <el-table-column :label="$t('downactions')" prop="DownActions" width="300">
           <template #default="{ row }">
-            <span class="actions-text" v-html="highlightJSON(formatActions(row.DownActions))" :title="formatActions(row.DownActions)"></span>
+            <span class="actions-text" v-html="highlightJSON(formatActions(row.DownActions, $t('no_actions')))" :title="formatActions(row.DownActions, $t('no_actions'))"></span>
           </template>
         </el-table-column>
 
         <el-table-column :label="$t('pressactions')" prop="PressActions" width="300">
           <template #default="{ row }">
-            <span class="actions-text" v-html="highlightJSON(formatActions(row.PressActions))" :title="formatActions(row.PressActions)"></span>
+            <span class="actions-text" v-html="highlightJSON(formatActions(row.PressActions, $t('no_actions')))" :title="formatActions(row.PressActions, $t('no_actions'))"></span>
           </template>
         </el-table-column>
 
@@ -93,7 +93,7 @@
                 <span>{{ $t('upactions') }}</span>
               </div>
               <div class="json-editor-wrapper">
-                <JsonEdit
+                <JsonEdit ref="upEditor"
                   :value="modal.UpActions"
                   :editing="modal.editing"
                   @on-input="modal.NewUpActions = $event"
@@ -106,7 +106,7 @@
                 <span>{{ $t('downactions') }}</span>
               </div>
               <div class="json-editor-wrapper">
-                <JsonEdit
+                <JsonEdit ref="downEditor"
                   :value="modal.DownActions"
                   :editing="modal.editing"
                   @on-input="modal.NewDownActions = $event"
@@ -119,7 +119,7 @@
                 <span>{{ $t('pressactions') }}</span>
               </div>
               <div class="json-editor-wrapper">
-                <JsonEdit
+                <JsonEdit ref="pressEditor"
                   :value="modal.PressActions"
                   :editing="modal.editing"
                   @on-input="modal.NewPressActions = $event"
@@ -135,7 +135,7 @@
           <el-button size="large" @click="modal.editing = false">
             {{ $t('cancel') }}
           </el-button>
-          <el-button type="primary" size="large" class="save-btn" @click="on_modify">
+          <el-button type="primary" size="large" class="save-btn" :disabled="upEditor?.valid === false || downEditor?.valid === false || pressEditor?.valid === false" @click="on_modify">
             {{ $t('ok') }}
           </el-button>
         </div>
@@ -145,13 +145,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive } from 'vue'
+import { computed, reactive, useTemplateRef } from 'vue'
 import { useStore } from 'vuex'
 import { useI18n } from 'vue-i18n'
-import { highlightJSON } from '@/libs/util'
+import { formatActions, highlightJSON } from '@/libs/util'
 import type { Config } from '@/types/index.ts'
 import JsonEdit from './components/json.vue'
 
+const upEditor = useTemplateRef<InstanceType<typeof JsonEdit>>('upEditor')
+const downEditor = useTemplateRef<InstanceType<typeof JsonEdit>>('downEditor')
+const pressEditor = useTemplateRef<InstanceType<typeof JsonEdit>>('pressEditor')
 const store = useStore()
 const { t } = useI18n()
 const cfg = computed<Config>(() => store.getters.cfg)
@@ -233,25 +236,14 @@ const edge_data = computed<EdgeDataItem[]>(() => {
   return result
 })
 
-function getLocationType (location: string): string {
-  const types: Record<string, string> = {
+function getLocationType (location: string) {
+  const types: Record<string, 'primary' | 'success' | 'warning' | 'info'> = {
     'Left': 'primary',
     'Right': 'success',
     'Top': 'warning',
     'Bottom': 'info'
   }
   return types[location] || 'info'
-}
-
-function formatActions (actions: string[][]): string {
-  if (!actions || !Array.isArray(actions)) return t('no_actions')
-  return (actions as unknown as unknown[]).map(a => {
-    if (typeof a === 'string') return a
-    const obj = a as Record<string, unknown>
-    if (obj.cmd) return `cmd: ${obj.cmd}`
-    if (obj.key) return `key: ${obj.key}`
-    return JSON.stringify(a)
-  }).join(' → ')
 }
 
 function oncheck (Location: string, value: boolean): void {

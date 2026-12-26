@@ -1,3 +1,5 @@
+import type { RouteLocationRaw } from 'vue-router'
+
 // 全局类型定义
 
 // Vuex Store 类型
@@ -41,8 +43,10 @@ export interface Config {
   KeySoundIndex: number
   OcrService: number
   Language?: string
-  Gesture?: GestureItem[]
-  HotKey?: HotKeyItem[]
+  Gestures?: GestureItem[]
+  MatchGlobal?: GestureBinding[]
+  MatchCustom?: { List: GestureBinding[] }[]
+  Hotkeys?: HotKeyItem[]
   WheelEdgeList?: WheelEdgeItem[]
   HotCornerList?: HotCornerItem[]
   ExcludeList?: string[]
@@ -87,16 +91,23 @@ export interface KeycastConfig {
 
 // 手势配置项
 export interface GestureItem {
-  command: string
-  gesture: string
-  name: string
+  Sign: string
+  Data: number[]
+}
+
+export interface GestureBinding {
+  Valid: boolean
+  Name: string
+  Actions: string[][]
+  Sign: string
 }
 
 // 热键配置项
 export interface HotKeyItem {
-  command: string
-  key: string
-  name: string
+  Valid: boolean
+  Keys: string
+  Name: string
+  Actions: string[][]
 }
 
 // 边缘滚动配置项
@@ -124,11 +135,11 @@ export interface CustomMatchItem {
 }
 
 // 切换项配置
-export interface SwitchItem {
+export interface SwitchItem<T> {
   title: string
   label: string
-  model: keyof Config
-  disabledFn?: (_proxy: Config) => boolean
+  model: { [K in keyof T]: T[K] extends boolean ? K : never }[keyof T]
+  disabledFn?: (_proxy: T) => boolean
   beforeChange?: () => boolean | Promise<boolean>
 }
 
@@ -162,6 +173,7 @@ export interface GestureComponentProps {
 export interface RouteMeta {
   title?: string
   icon?: string
+  href?: string
   hideInMenu?: boolean
   showAlways?: boolean
 }
@@ -175,7 +187,7 @@ export interface MenuItem {
   href?: string
   params?: Record<string, unknown>
   query?: Record<string, unknown>
-  to?: unknown
+  to?: RouteLocationRaw
 }
 
 // 路由项
@@ -183,6 +195,8 @@ export interface AppRoute {
   path: string
   name?: string
   meta?: RouteMeta
+  params?: Record<string, unknown>
+  query?: Record<string, unknown>
   redirect?: string
   children?: AppRoute[]
   component?: unknown

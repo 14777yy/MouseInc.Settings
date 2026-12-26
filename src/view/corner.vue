@@ -24,7 +24,7 @@
       <el-table :data="corner_data" stripe class="modern-table">
         <el-table-column :label="$t('valid')" width="70" align="center">
           <template #default="{ row }">
-            <el-switch v-model="row.Valid" size="small" @change="oncheck(row.Location, $event)" />
+            <el-switch v-model="row.Valid" size="small" @change="oncheck(row.Location, $event === true)" />
           </template>
         </el-table-column>
 
@@ -75,7 +75,7 @@
 
           <el-form-item :label="$t('actions')">
             <div class="json-editor-wrapper">
-              <JsonEdit
+              <JsonEdit ref="actionEditor"
                 :value="modal.Actions"
                 :editing="modal.editing"
                 @on-input="modal.NewActions = $event"
@@ -90,7 +90,7 @@
           <el-button size="large" @click="modal.editing = false">
             {{ $t('cancel') }}
           </el-button>
-          <el-button type="primary" size="large" class="save-btn" @click="on_modify">
+          <el-button type="primary" size="large" class="save-btn" :disabled="actionEditor?.valid === false" @click="on_modify">
             {{ $t('ok') }}
           </el-button>
         </div>
@@ -100,13 +100,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive } from 'vue'
+import { computed, reactive, useTemplateRef } from 'vue'
 import { useStore } from 'vuex'
 import { useI18n } from 'vue-i18n'
-import { highlightJSON } from '@/libs/util'
+import { formatActions, highlightJSON } from '@/libs/util'
 import type { Config } from '@/types/index.ts'
 import JsonEdit from './components/json.vue'
 
+const actionEditor = useTemplateRef<InstanceType<typeof JsonEdit>>('actionEditor')
 const store = useStore()
 const { t } = useI18n()
 const cfg = computed<Config>(() => store.getters.cfg)
@@ -174,25 +175,14 @@ const corner_data = computed<CornerDataItem[]>(() => {
   return result
 })
 
-function getLocationType (location: string): string {
-  const types: Record<string, string> = {
+function getLocationType (location: string) {
+  const types: Record<string, 'primary' | 'success' | 'warning' | 'info'> = {
     'TopLeft': 'primary',
     'TopRight': 'success',
     'BottomLeft': 'warning',
     'BottomRight': 'info'
   }
   return types[location] || 'info'
-}
-
-function formatActions (actions: string[][]): string {
-  if (!actions || !Array.isArray(actions)) return ''
-  return (actions as unknown as unknown[]).map(a => {
-    if (typeof a === 'string') return a
-    const obj = a as Record<string, unknown>
-    if (obj.cmd) return `cmd: ${obj.cmd}`
-    if (obj.key) return `key: ${obj.key}`
-    return JSON.stringify(a)
-  }).join(' → ')
 }
 
 function oncheck (Location: string, value: boolean): void {

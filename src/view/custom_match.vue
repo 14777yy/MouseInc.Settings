@@ -73,7 +73,7 @@
             </div>
             <div class="table-wrapper">
               <el-table
-                :data="MatchTable(item.List, index)"
+                :data="item.List ?? []"
                 stripe
                 class="modern-table"
               >
@@ -82,7 +82,7 @@
                         <el-switch
                           v-model="row.Valid"
                           size="small"
-                          @change="oncheck(index, $index, $event)"
+                          @change="oncheck(index, $index, $event === true)"
                         />
                       </template>
                     </el-table-column>
@@ -157,30 +157,27 @@
               </div>
             </el-tab-pane>
 
-        <!-- Tab Extra Actions -->
-        <template #extra>
-          <div class="tab-actions">
-            <el-button type="primary" link size="small" :icon="Edit" @click="modtab">
-              {{ $t('modify') }}
-            </el-button>
-            <el-button type="success" link size="small" :icon="CopyDocument" @click="addtab">
-              {{ $t('clone') }}
-            </el-button>
-            <el-popconfirm
-              :title="$t('custom_warning')"
-              :confirm-button-text="$t('ok')"
-              :cancel-button-text="$t('cancel')"
-              @confirm="removetab"
-            >
-              <template #reference>
-                <el-button type="danger" link size="small" :icon="Delete">
-                  {{ $t('delete') }}
-                </el-button>
-              </template>
-            </el-popconfirm>
-          </div>
-        </template>
       </el-tabs>
+      <div class="tab-actions">
+        <el-button type="primary" link size="small" :icon="Edit" :disabled="!cfg.MatchCustom?.length" @click="modtab">
+          {{ $t('modify') }}
+        </el-button>
+        <el-button type="success" link size="small" :icon="CopyDocument" @click="addtab">
+          {{ cfg.MatchCustom?.length ? $t('clone') : $t('create') }}
+        </el-button>
+        <el-popconfirm
+          :title="$t('custom_warning')"
+          :confirm-button-text="$t('ok')"
+          :cancel-button-text="$t('cancel')"
+          @confirm="removetab"
+        >
+          <template #reference>
+            <el-button type="danger" link size="small" :icon="Delete" :disabled="!cfg.MatchCustom?.length">
+              {{ $t('delete') }}
+            </el-button>
+          </template>
+        </el-popconfirm>
+      </div>
     </div>
 
     <!-- Edit Gesture Dialog -->
@@ -209,8 +206,9 @@
             </el-form-item>
           </div>
 
-                      <el-form-item :label="$t('actions')" class="full-width-item">
-                      <div class="json-editor-wrapper">              <JsonEdit
+          <el-form-item :label="$t('actions')" class="full-width-item">
+            <div class="json-editor-wrapper">
+              <JsonEdit ref="actionEditor"
                 :value="modal.actions"
                 :editing="modal.editing"
                 @on-input="modal.new_actions = $event"
@@ -228,6 +226,7 @@
           <el-button
             :type="modal.btn"
             size="large"
+            :disabled="!modal.sign?.trim() || actionEditor?.valid === false"
             @click="on_modify"
             class="save-btn"
           >
@@ -269,14 +268,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, watch, useTemplateRef } from 'vue'
 import { useStore } from 'vuex'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import JsonEdit from './components/json.vue'
 import SelectEdit from './components/select.vue'
 import GestureEdit from './components/gesture.vue'
-import { highlightJSON } from '@/libs/util'
+import { formatActions, highlightJSON } from '@/libs/util'
 import { Plus, Delete, Edit, CopyDocument } from '@element-plus/icons-vue'
 
 interface GestureItem {
@@ -284,7 +283,6 @@ interface GestureItem {
   Sign: string
   Name: string
   Actions: string[][]
-  index?: number
 }
 
 interface CustomMatch {
@@ -298,6 +296,7 @@ interface Config {
   MatchCustom: CustomMatch[]
 }
 
+const actionEditor = useTemplateRef<InstanceType<typeof JsonEdit>>('actionEditor')
 const store = useStore()
 const { t } = useI18n()
 
@@ -312,7 +311,7 @@ const modal = reactive({
   name: '',
   actions: [] as string[][],
   new_actions: [] as string[][],
-  btn: 'primary',
+  btn: 'primary' as 'primary' | 'success',
   index: 0,
   match_index: undefined as number | undefined
 })
@@ -324,16 +323,14 @@ const tabModal = reactive({
 
 const cfg = computed<Config>(() => store.getters.cfg)
 
-const formatActions = (actions: string[][]): string => {
-  if (!actions || !Array.isArray(actions)) return ''
-  return (actions as unknown as unknown[]).map(a => {
-    if (typeof a === 'string') return a
-    const obj = a as Record<string, unknown>
-    if (obj.cmd) return `cmd: ${obj.cmd}`
-    if (obj.key) return `key: ${obj.key}`
-    return JSON.stringify(a)
-  }).join(' → ')
-}
+watch(() => cfg.value.MatchCustom?.length ?? 0, length => {
+  if (Number(tab.value) >= length) tab.value = String(Math.max(0, length - 1))
+})
+
+watch(tab, () => {
+  value.value = ''
+  matchListCollapse.value = []
+})
 
 const oncheck = (index: number, match_index: number, value: boolean) => {
   const row = cfg.value.MatchCustom[index].List[match_index]
@@ -382,7 +379,8 @@ const on_modify = () => {
       Name: modal.name,
       Actions: modal.new_actions
     }
-    cfg.value.MatchCustom[index].List.push(new_row)
+    const list = cfg.value.MatchCustom[index].List ??= []
+    list.push(new_row)
   }
 }
 
@@ -395,11 +393,17 @@ const removematch = (index: number, match_index: number) => {
 }
 
 const addmatch = (index: number) => {
-  if (value.value.indexOf('.') === -1) {
+  const program = value.value.trim()
+  if (!program.includes('.')) {
     ElMessage.error(t('exclude_warning'))
     return
   }
-  cfg.value.MatchCustom[index].Match.push(value.value)
+  const programs = cfg.value.MatchCustom[index].Match ??= []
+  if (programs.some(item => item.toLowerCase() === program.toLowerCase())) {
+    ElMessage.warning(t('duplicate_program'))
+    return
+  }
+  programs.push(program)
   value.value = ''
 }
 
@@ -414,28 +418,18 @@ const onTabModalOk = () => {
 }
 
 const addtab = () => {
-  cfg.value.MatchCustom.push(JSON.parse(JSON.stringify(cfg.value.MatchCustom[parseInt(tab.value)])))
+  const groups = cfg.value.MatchCustom ??= []
+  const current = groups[Number(tab.value)]
+  groups.push(current ? JSON.parse(JSON.stringify(current)) : {
+    Name: t('custom'), IgnoreGlobal: false, Match: [], List: []
+  })
   tab.value = String(cfg.value.MatchCustom.length - 1)
 }
 
 const removetab = () => {
   cfg.value.MatchCustom.splice(parseInt(tab.value), 1)
-  tab.value = String(Math.min(parseInt(tab.value), cfg.value.MatchCustom.length - 1))
 }
 
-const MatchTable = (data: GestureItem[], index: number): GestureItem[] => {
-  const result: GestureItem[] = []
-  for (const k in data) {
-    result.push({
-      Valid: data[k].Valid,
-      Sign: data[k].Sign,
-      Name: data[k].Name,
-      Actions: data[k].Actions,
-      index: index
-    })
-  }
-  return result
-}
 </script>
 
 <style lang="less" scoped>

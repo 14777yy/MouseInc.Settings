@@ -37,9 +37,9 @@ const iconMap = {
   Microphone
 }
 
-export const getIconByName = (name) => {
+export const getIconByName = (name?: string) => {
   if (!name) return null
-  return iconMap[name] || null
+  return iconMap[name as keyof typeof iconMap] || null
 }
 
 export default iconMap

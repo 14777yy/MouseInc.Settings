@@ -1,3 +1,4 @@
+import type { MenuItem, RouteMeta } from '@/types'
 import {
   getBreadCrumbList,
   // setTagNavListInLocalstorage,
@@ -34,11 +35,11 @@ export default {
     // hasReadErrorPage: false
   },
   getters: {
-    menuList: (_state, _getters, _rootState) => getMenuByRouter(routers, [])
+    menuList: () => getMenuByRouter(routers, [])
     // errorCount: state => state.errorList.length
   },
   mutations: {
-    setBreadCrumb (state, route: { matched?: Array<{ name?: string; meta?: RouteMeta }> }) {
+    setBreadCrumb (state: { breadCrumbList: MenuItem[] }, route: { matched?: Array<{ name?: string; meta?: RouteMeta }> }) {
       state.breadCrumbList = getBreadCrumbList(route)
       // state.breadCrumbList = getBreadCrumbList(route, state.homeRoute)
     },
@@ -76,7 +77,7 @@ export default {
     //     setTagNavListInLocalstorage([...state.tagNavList])
     //   }
     // },
-    setLocal (state, lang) {
+    setLocal (state: { local: string }, lang: string) {
       localSave('local', lang)
       state.local = lang
     }

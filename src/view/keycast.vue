@@ -79,19 +79,19 @@
               <div class="select-grid">
                 <div class="select-item">
                   <label>{{ $t('position') }} - X</label>
-                  <el-input-number v-model="proxy.X" :min="0" :max="100" class="full-width" />
+                  <el-input-number v-model="proxy.X" class="full-width" />
                   <p class="input-hint">{{ $t('x_tips') }}</p>
                 </div>
 
                 <div class="select-item">
                   <label>{{ $t('position') }} - Y</label>
-                  <el-input-number v-model="proxy.Y" :min="0" :max="100" class="full-width" />
+                  <el-input-number v-model="proxy.Y" class="full-width" />
                   <p class="input-hint">{{ $t('y_tips') }}</p>
                 </div>
 
                 <div class="select-item">
                   <label>{{ $t('space_label') }}</label>
-                  <el-input-number v-model="proxy.Space" :min="0" :max="50" class="full-width" />
+                  <el-input-number v-model="proxy.Space" :min="Math.min(0, proxy.Space)" :max="Math.max(50, proxy.Space)" class="full-width" />
                   <p class="input-hint">{{ $t('space_tips') }}</p>
                 </div>
               </div>
@@ -105,10 +105,8 @@
                     <el-slider
                       v-model="proxy.FontSize"
                       :step="2"
-                      :min="8"
-                      :max="72"
+                      v-bind="sliderBounds(proxy.FontSize, 8, 72)"
                       :marks="FontSizeMarks"
-                      show-stops
                     />
                     <span class="slider-value">{{ proxy.FontSize }}px</span>
                   </div>
@@ -119,10 +117,8 @@
                   <div class="slider-wrapper">
                     <el-slider
                       v-model="proxy.Fade"
-                      :min="1"
-                      :max="10"
+                      v-bind="sliderBounds(proxy.Fade, 1, 10)"
                       :marks="FadeMarks"
-                      show-stops
                     />
                     <span class="slider-value">{{ proxy.Fade }}s</span>
                   </div>
@@ -138,6 +134,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { sliderBounds } from '@/libs/util'
 import { useStore } from 'vuex'
 import { useI18n } from 'vue-i18n'
 import type { Config } from '@/types/index.ts'
@@ -167,23 +164,10 @@ const FadeMarks = computed(() => ({
   5: t('default')
 }))
 
-const proxy = computed<KeycastConfig>(() => {
-  return cfg.value.Keycast ? cfg.value.Keycast as KeycastConfig : {
-    IgnoreSingle: false,
-    Open: false,
-    Fade: 5,
-    FontSize: 24,
-    Space: 10,
-    Y: 84,
-    X: 40,
-    TextColor: '#FFFFFF',
-    TextShadowColor: '#141414',
-    BackgroundColor: '#353535'
-  }
-})
+const proxy = computed(() => cfg.value.Keycast as KeycastConfig)
 
-function handleCollpasedChange (state: string[]): void {
-  if (state.length) {
+function handleCollpasedChange (state: import('element-plus').CollapseModelValue): void {
+  if (Array.isArray(state) ? state.length : state !== '') {
     setTimeout(() => {
       const content = document.querySelector('.content-area')
       if (content) {

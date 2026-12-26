@@ -28,7 +28,6 @@
           :row-key="getRowKey"
           stripe
           class="modern-table"
-          v-loading="!proxy.Menu"
           :row-class-name="getRowClass"
         >
           <el-table-column width="54" align="center">
@@ -44,7 +43,7 @@
               <el-switch
                 :model-value="row.Valid"
                 size="small"
-                @change="oncheck($index, $event)"
+                @change="oncheck($index, $event === true)"
               />
             </template>
           </el-table-column>
@@ -151,8 +150,9 @@
             />
           </el-form-item>
 
-                      <el-form-item :label="$t('actions')" class="full-width-item">
-                      <div class="json-editor-wrapper">              <JsonEdit
+          <el-form-item :label="$t('actions')" class="full-width-item">
+            <div class="json-editor-wrapper">
+              <JsonEdit ref="actionEditor"
                 :value="modal.Actions"
                 :editing="modal.editing"
                 @on-input="modal.NewActions = $event"
@@ -170,7 +170,7 @@
           <el-button
             :type="modal.btn"
             size="large"
-            @click="on_modify"
+            :disabled="actionEditor?.valid === false" @click="on_modify"
             class="save-btn"
           >
             {{ $t('ok') }}
@@ -182,13 +182,13 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, computed, ref, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
+import { reactive, computed, ref, nextTick, onMounted, onBeforeUnmount, watch, useTemplateRef } from 'vue'
 import { useStore } from 'vuex'
 import { useI18n } from 'vue-i18n'
 import JsonEdit from './components/json.vue'
 import { Plus, Edit, Delete, Operation, Rank } from '@element-plus/icons-vue'
 import Sortable from 'sortablejs'
-import { highlightJSON } from '@/libs/util'
+import { formatActions, highlightJSON } from '@/libs/util'
 
 interface MenuItem {
   Valid: boolean
@@ -211,6 +211,7 @@ interface SortableEvent {
   to: HTMLElement
 }
 
+const actionEditor = useTemplateRef<InstanceType<typeof JsonEdit>>('actionEditor')
 const store = useStore()
 const { t } = useI18n()
 const tableRef = ref<{ $el: HTMLElement } | null>(null)
@@ -236,7 +237,7 @@ const modal = reactive({
   Name: '',
   Actions: [] as string[][],
   NewActions: [] as string[][],
-  btn: 'primary',
+  btn: 'primary' as 'primary' | 'success',
   index: undefined as number | undefined
 })
 
@@ -257,17 +258,6 @@ const updateClipboardManager = (menu: MenuItem[]) => {
       Menu: menu
     }
   })
-}
-
-const formatActions = (actions: string[][]): string => {
-  if (!actions || !Array.isArray(actions)) return ''
-  return (actions as unknown as unknown[]).map(a => {
-    if (typeof a === 'string') return a
-    const obj = a as Record<string, unknown>
-    if (obj.cmd) return `cmd: ${obj.cmd}`
-    if (obj.key) return `key: ${obj.key}`
-    return JSON.stringify(a)
-  }).join(' → ')
 }
 
 const oncheck = (index: number, value: boolean) => {
@@ -342,7 +332,7 @@ const initSortable = async () => {
   destroySortable()
 
   const tableRoot = tableRef.value?.$el
-  const tbody = tableRoot?.querySelector('.el-table__body-wrapper tbody')
+  const tbody = tableRoot?.querySelector<HTMLElement>('.el-table__body-wrapper tbody')
   if (!tbody) return
 
   const applyReorder = (event: SortableEvent) => {

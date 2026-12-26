@@ -8,7 +8,7 @@
       <!-- Navigation Menu -->
       <side-menu
         ref="sideMenuRef"
-        :active-name="$route.name"
+        :active-name="String($route.name ?? '')"
         :collapsed="collapsed"
         @on-select="turnToPage"
         :menu-list="menuList"
@@ -46,13 +46,13 @@
           <language v-if="config.useI18n" @on-lang-change="setLocal" :lang="local" />
           
           <el-tooltip :content="$t('reset')" placement="bottom">
-            <button class="action-btn" @click="showResetDialog">
+            <button class="action-btn" :disabled="busy" @click="showResetDialog">
               <el-icon><RefreshLeft /></el-icon>
             </button>
           </el-tooltip>
           
           <el-tooltip :content="$t('refresh')" placement="bottom">
-            <button class="action-btn" @click="refresh">
+            <button class="action-btn" :disabled="busy" @click="refresh">
               <el-icon><Refresh /></el-icon>
             </button>
           </el-tooltip>
@@ -60,7 +60,7 @@
           <el-button
             :type="modified ? 'primary' : 'default'"
             :class="['save-btn', { 'modified': modified }]"
-            :disabled="!modified"
+            :disabled="busy || connectionErrorShown || !modified"
             :loading="saveLoading"
             @click="save"
           >
@@ -74,7 +74,7 @@
       <div class="content-area">
         <router-view v-slot="{ Component }">
           <transition name="fade-slide" mode="out-in">
-            <component :is="Component" />
+            <component v-if="init" :is="Component" />
           </transition>
         </router-view>
       </div>
@@ -86,6 +86,8 @@
       width="420px"
       align-center
       :show-close="false"
+      :close-on-click-modal="!resetLoading"
+      :close-on-press-escape="!resetLoading"
       class="modern-dialog"
       destroy-on-close
     >
@@ -105,7 +107,7 @@
       
       <template #footer>
         <div class="dialog-footer">
-          <el-button @click="resetWarning = false">
+          <el-button :disabled="resetLoading" @click="resetWarning = false">
             {{ $t('cancel') }}
           </el-button>
           <el-button
@@ -120,12 +122,12 @@
     </el-dialog>
 
     <!-- Connection Error Overlay -->
-    <div v-if="!init && connectionErrorShown" class="connection-error-overlay">
+    <div v-if="connectionErrorShown" class="connection-error-overlay">
       <div class="error-content">
         <el-icon class="error-icon"><Warning /></el-icon>
         <h3>{{ $t('connection_error') }}</h3>
         <p>{{ $t('connection_error_desc') }}</p>
-        <el-button type="primary" @click="refresh">
+        <el-button type="primary" @click="setupWebSocket">
           {{ $t('retry') }}
         </el-button>
       </div>
@@ -136,7 +138,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useStore } from 'vuex'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter, type RouteLocationAsRelativeGeneric } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElLoading } from 'element-plus'
 import type { LoadingInstance } from 'element-plus'
@@ -146,7 +148,8 @@ import CustomBreadCrumb from './components/header-bar/custom-bread-crumb'
 import Language from './components/language'
 import { js_beautify } from 'js-beautify/js/lib/beautify.js'
 import config from '@/config'
-import { setTitle, getParams } from '@/libs/util'
+import { setTitle } from '@/libs/util'
+import { normalizeConfig } from '@/store/module/settings'
 import type { MenuItem, Config, AppRoute } from '@/types'
 
 const store = useStore()
@@ -159,21 +162,26 @@ const SUPPORTED_LOCALES = ['zh-CN', 'zh-TW', 'en-US'] as const
 const sideMenuRef = ref<InstanceType<typeof SideMenu> | null>(null)
 const collapsed = ref(false)
 const init = ref(false)
-const modified = ref(false)
-const loading = ref('正在连接到 MouseInc...')
+const savedConfig = ref<string | null>(null)
+let pendingSave: string | null = null
+type RequestType = 'load_settings' | 'save_settings' | 'reset_settings'
+const pending = ref<RequestType | null>(null)
+const busy = computed(() => pending.value !== null)
+const resetLoading = computed(() => pending.value === 'reset_settings')
+const saveLoading = computed(() => pending.value === 'save_settings')
+let conflict = false
 const resetWarning = ref(false)
-const resetLoading = ref(false)
-const saveLoading = ref(false)
 const websocket = ref<WebSocket | null>(null)
-const loadingInstance = ref<LoadingInstance | null>(null)
+let loadingInstance: LoadingInstance | undefined
 const connectionErrorShown = ref(false)
-const skipNextModifiedCheck = ref(false)
 
 // Computed
 const menuList = computed<MenuItem[]>(() => store.getters.menuList)
 const breadCrumbList = computed<MenuItem[]>(() => store.getters.breadCrumbList)
 const local = computed<string>(() => store.getters.local)
 const cfg = computed<Config>(() => store.getters.cfg)
+const serializedConfig = computed(() => JSON.stringify(cfg.value))
+const modified = computed(() => init.value && serializedConfig.value !== savedConfig.value)
 
 // 使用 ref 存储版本号，确保响应式更新
 const version = ref(config.version[0] || '--')
@@ -187,7 +195,7 @@ const updateVersion = (newVersion: string, isAdmin: number) => {
 }
 
 // Methods
-const setBreadCrumb = (newRoute: AppRoute) => {
+const setBreadCrumb = (newRoute: typeof route) => {
   store.dispatch('setBreadCrumb', newRoute)
 }
 
@@ -195,7 +203,7 @@ const setBreadCrumb = (newRoute: AppRoute) => {
 watch(
   () => route,
   (newRoute) => {
-    setBreadCrumb(newRoute as unknown as AppRoute)
+    setBreadCrumb(newRoute)
     setTitle(newRoute as unknown as AppRoute, { $t: t })
     if (sideMenuRef.value) {
       sideMenuRef.value.updateOpenName(newRoute.name as string)
@@ -209,21 +217,6 @@ watch(
     })
   },
   { immediate: true, deep: true }
-)
-
-watch(
-  () => cfg.value,
-  () => {
-    if (skipNextModifiedCheck.value) {
-      skipNextModifiedCheck.value = false
-      return
-    }
-    if (init.value) {
-      modified.value = true
-    }
-    init.value = true
-  },
-  { deep: true }
 )
 
 watch(
@@ -245,24 +238,12 @@ const setLocal = (lang: string) => {
   locale.value = normalizedLang
 }
 
-const turnToPage = (routeItem: string | { name: string; params?: Record<string, unknown>; query?: Record<string, unknown> }) => {
-  let name: string
-  let params: Record<string, unknown> | undefined
-  let query: Record<string, unknown> | undefined
-  
-  if (typeof routeItem === 'string') {
-    name = routeItem
-  } else {
-    name = routeItem.name
-    params = routeItem.params
-    query = routeItem.query
-  }
-  
-  if (name.indexOf('isTurnByHref_') > -1) {
-    window.open(name.split('_')[1])
+const turnToPage = (item: string | RouteLocationAsRelativeGeneric) => {
+  if (typeof item === 'string' && item.startsWith('isTurnByHref_')) {
+    window.open(item.slice('isTurnByHref_'.length))
     return
   }
-  router.push({ name, params, query }).catch(() => {})
+  router.push(typeof item === 'string' ? { name: item } : item)
 }
 
 const handleCollapsedChange = (state: boolean) => {
@@ -274,126 +255,128 @@ const showResetDialog = () => {
 }
 
 const reset = () => {
-  resetLoading.value = true
-
-  if (websocket.value && websocket.value.readyState === WebSocket.OPEN) {
-    websocket.value.send(JSON.stringify({ type: 'reset_settings' }))
-  }
+  if (busy.value || websocket.value?.readyState !== WebSocket.OPEN) return
+  waitForResponse('reset_settings')
+  websocket.value.send(JSON.stringify({ type: 'reset_settings' }))
 }
 
 const refresh = () => {
-  location.reload()
+  if (!modified.value || window.confirm(t('discard_changes'))) location.reload()
 }
 
 const save = () => {
-  saveLoading.value = true
-
-  const formattedCfg = js_beautify(JSON.stringify(cfg.value), {
-    indent_size: 4,
-    indent_with_tabs: true,
-    eol: '\r\n'
-  })
-
-  if (websocket.value && websocket.value.readyState === WebSocket.OPEN) {
-    websocket.value.send(JSON.stringify({ type: 'save_settings', config: formattedCfg }))
-  }
+  if (busy.value || websocket.value?.readyState !== WebSocket.OPEN) return
+  if (conflict && !window.confirm(t('settings_conflict'))) return
+  pendingSave = serializedConfig.value
+  const config = js_beautify(pendingSave, { indent_size: 4, indent_with_tabs: true, eol: '\r\n' })
+  waitForResponse('save_settings')
+  websocket.value.send(JSON.stringify({ type: 'save_settings', config }))
 }
 
-const setupWebSocket = () => {
-  const params = getParams(location.search || '?')
-  let port = params['port']
-  port = port || 80
+let responseTimer: ReturnType<typeof setTimeout> | undefined
 
-  websocket.value = new WebSocket('ws://127.0.0.1:' + port + '/ws')
+function waitForResponse(type: RequestType) {
+  pending.value = type
+  responseTimer = setTimeout(connectionFailed, 15000)
+}
 
-  websocket.value.onopen = () => {
-    console.log('WebSocket connected')
-    connectionErrorShown.value = false
-    websocket.value?.send(JSON.stringify({ type: 'load_settings' }))
+function finishRequest() {
+  clearTimeout(responseTimer)
+  pending.value = null
+  loadingInstance?.close()
+  loadingInstance = undefined
+}
+
+function disconnect() {
+  const socket = websocket.value
+  websocket.value = null
+  socket?.close()
+  finishRequest()
+  pendingSave = null
+}
+
+function connectionFailed() {
+  disconnect()
+  connectionErrorShown.value = true
+  resetWarning.value = false
+}
+
+function setupWebSocket() {
+  disconnect()
+  connectionErrorShown.value = false
+  const port = new URLSearchParams(location.search).get('port') || '80'
+  if (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535) {
+    connectionFailed()
+    return
   }
 
-  websocket.value.onclose = (event) => {
-    console.log('WebSocket closed:', event.code, event.reason, 'wasClean:', event.wasClean)
-    if (loadingInstance.value) {
-      loadingInstance.value.close()
-    }
-    if (!event.wasClean || !init.value) {
-      connectionErrorShown.value = true
-    }
+  loadingInstance = ElLoading.service({ text: t('connecting'), lock: true, customClass: 'modern-loading' })
+  waitForResponse('load_settings')
+  let socket: WebSocket
+  try {
+    socket = new WebSocket('ws://127.0.0.1:' + Number(port) + '/ws')
+  } catch {
+    connectionFailed()
+    return
   }
-
-  websocket.value.onmessage = (evt: MessageEvent) => {
-    const message = JSON.parse(evt.data)
-
-    if (message.type === 'load_settings') {
-      if (loadingInstance.value) {
-        loadingInstance.value.close()
+  websocket.value = socket
+  socket.onopen = () => {
+    if (websocket.value === socket) socket.send(JSON.stringify({ type: 'load_settings' }))
+  }
+  socket.onclose = socket.onerror = () => {
+    if (websocket.value === socket) connectionFailed()
+  }
+  socket.onmessage = ({ data }) => {
+    if (websocket.value !== socket || !pending.value) return
+    try {
+      const message = JSON.parse(data)
+      if (message.type !== pending.value) return
+      const settings = message.data
+      if (!settings?.cfg || typeof settings.cfg !== 'object' || Array.isArray(settings.cfg) ||
+          !settings.gestures || typeof settings.gestures !== 'object' || Array.isArray(settings.gestures)) {
+        connectionFailed()
+        return
       }
 
+      finishRequest()
+      if (message.type === 'load_settings') {
+        updateVersion(settings.version, settings.admin)
+        if (modified.value) {
+          // A reconnect must not discard edits made before the connection was lost.
+          const remote = JSON.stringify(normalizeConfig(settings.cfg))
+          conflict = remote !== savedConfig.value && remote !== serializedConfig.value
+          if (remote === serializedConfig.value) savedConfig.value = remote
+          return
+        }
+      } else if (message.type === 'save_settings') {
+        const editedDuringSave = serializedConfig.value !== pendingSave
+        pendingSave = null
+        conflict = false
+        ElMessage.success(t('save_ok'))
+        if (editedDuringSave) {
+          savedConfig.value = JSON.stringify(normalizeConfig(settings.cfg))
+          return
+        }
+      } else {
+        resetWarning.value = false
+        ElMessage.success(t('reset_ok'))
+      }
+      store.commit('setSettings', settings)
+      savedConfig.value = serializedConfig.value
+      conflict = false
       init.value = true
-      skipNextModifiedCheck.value = true
-      modified.value = false
-      store.dispatch('setSettings', message.data)
-
-      // 更新版本号
-      updateVersion(message.data.version, message.data.admin)
-      setTitle(route, { $t: t })
-    } else if (message.type === 'save_settings') {
-      ElMessage.success(t('save_ok'))
-      saveLoading.value = false
-      skipNextModifiedCheck.value = true
-      modified.value = false
-      store.dispatch('setSettings', message.data)
-    } else if (message.type === 'reset_settings') {
-      ElMessage.success(t('reset_ok'))
-      resetLoading.value = false
-      resetWarning.value = false
-      skipNextModifiedCheck.value = true
-      modified.value = false
-      store.dispatch('setSettings', message.data)
+    } catch {
+      connectionFailed()
     }
-  }
-
-  websocket.value.onerror = (error) => {
-    console.error('WebSocket error:', error)
-    if (loadingInstance.value) {
-      loadingInstance.value.close()
-    }
-    connectionErrorShown.value = true
   }
 }
 
-// Lifecycle
 onMounted(() => {
-  setBreadCrumb(route)
   setLocal(local.value)
-
-  ElMessage.closeAll()
-
-  nextTick(() => {
-    loadingInstance.value = ElLoading.service({
-      fullscreen: true,
-      text: loading.value,
-      background: 'rgba(13, 17, 23, 0.95)',
-      lock: true,
-      customClass: 'modern-loading'
-    })
-
-    setTimeout(() => {
-      setupWebSocket()
-    }, 100)
-  })
+  setupWebSocket()
 })
 
-onBeforeUnmount(() => {
-  if (loadingInstance.value) {
-    loadingInstance.value.close()
-  }
-  if (websocket.value) {
-    websocket.value.close()
-  }
-})
-
+onBeforeUnmount(disconnect)
 </script>
 
 <style lang="less" scoped>

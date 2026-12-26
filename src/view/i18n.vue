@@ -7,7 +7,7 @@
           <span>{{ $t('current_language') }}</span>
         </div>
         <el-select v-model="selectedLang" class="lang-select" size="large">
-          <el-option v-for="item in Languages" :value="item" :key="item">
+          <el-option v-for="item in Languages" :value="item" :label="$t(item)" :key="item">
             <div class="option-content">
               <span>{{ $t(item) }}</span>
             </div>
@@ -81,7 +81,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useStore } from 'vuex'
 import { Edit } from '@element-plus/icons-vue'
 
@@ -95,7 +95,6 @@ interface Config {
 }
 
 const store = useStore()
-const selectedLang = ref('')
 const activeTab = ref('')
 
 const cfg = computed<Config>(() => store.getters.cfg)
@@ -118,42 +117,14 @@ const editDialog = ref({
   value: ''
 })
 
-onMounted(() => {
-  // Initialize with the main program's language setting, default to 'auto'
-  selectedLang.value = cfg.value.Language || 'auto'
-  
-  // Initialize active tab
-  if (cfg.value.Locales) {
-    const keys = Object.keys(cfg.value.Locales)
-    if (keys.length > 0) {
-      activeTab.value = keys[0]
-    }
-  }
+const selectedLang = computed({
+  get: () => cfg.value.Language || 'auto',
+  set: (lang: string) => { cfg.value.Language = lang }
 })
 
-// Update main program's language setting when selection changes
-watch(selectedLang, (newVal) => {
-  if (cfg.value) {
-    cfg.value.Language = newVal
-  }
-})
-
-// Watch for changes in cfg.Language (e.g. initial load) to update the selector
-watch(() => cfg.value.Language, (newVal) => {
-  if (newVal && newVal !== selectedLang.value) {
-    selectedLang.value = newVal
-  }
-})
-
-// Ensure activeTab is set if it becomes available later
-watch(() => cfg.value.Locales, (newVal) => {
-  if (newVal && !activeTab.value) {
-    const keys = Object.keys(newVal)
-    if (keys.length > 0) {
-      activeTab.value = keys[0]
-    }
-  }
-}, { deep: true })
+watch(() => Object.keys(cfg.value.Locales ?? {}), (keys) => {
+  if (!keys.includes(activeTab.value)) activeTab.value = keys[0] ?? ''
+}, { immediate: true })
 
 interface LangTableItem {
   key: string

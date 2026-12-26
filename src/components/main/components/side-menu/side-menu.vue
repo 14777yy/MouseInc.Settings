@@ -2,7 +2,6 @@
   <div class="side-menu-wrapper">
     <slot></slot>
     <el-menu
-      ref="menuRef"
       :default-active="activeName"
       :default-openeds="openedNames"
       :collapse="collapsed"
@@ -120,7 +119,6 @@ const emit = defineEmits(['on-select'])
 
 const route = useRoute()
 const { t } = useI18n()
-const menuRef = ref<HTMLElement | null>(null)
 const openedNames = ref<string[]>([])
 
 const textColor = computed(() => {

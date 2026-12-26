@@ -29,17 +29,16 @@
 
       <div class="table-wrapper">
         <el-table
-          :data="cfg.Hotkeys"
+          :data="cfg.Hotkeys ?? []"
           stripe
           class="modern-table"
-          v-loading="!cfg.Hotkeys"
         >
           <el-table-column :label="$t('valid')" width="70" align="center">
             <template #default="{ row, $index }">
               <el-switch
                 v-model="row.Valid"
                 size="small"
-                @change="oncheck($index, $event)"
+                @change="oncheck($index, $event === true)"
               />
             </template>
           </el-table-column>
@@ -145,7 +144,7 @@
 
           <el-form-item :label="$t('actions')">
             <div class="json-editor-wrapper">
-              <JsonEdit
+              <JsonEdit ref="actionEditor"
                 :value="modal.Actions"
                 :editing="modal.editing"
                 @on-input="modal.NewActions = $event"
@@ -163,6 +162,7 @@
           <el-button
             :type="modal.btn"
             size="large"
+            :disabled="!modal.Keys?.trim() || actionEditor?.valid === false"
             @click="on_modify"
             class="save-btn"
           >
@@ -175,14 +175,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive } from 'vue'
+import { computed, reactive, useTemplateRef } from 'vue'
 import { useStore } from 'vuex'
 import { useI18n } from 'vue-i18n'
 import { Plus, Edit, Delete } from '@element-plus/icons-vue'
-import { highlightJSON } from '@/libs/util'
+import { formatActions, highlightJSON } from '@/libs/util'
 import type { Config } from '@/types/index.ts'
 import JsonEdit from './components/json.vue'
 
+const actionEditor = useTemplateRef<InstanceType<typeof JsonEdit>>('actionEditor')
 const store = useStore()
 const { t } = useI18n()
 const cfg = computed<Config>(() => store.getters.cfg)
@@ -201,7 +202,7 @@ interface ModalState {
   Name: string
   Actions: string[][]
   NewActions: string[][]
-  btn: string
+  btn: 'primary' | 'success'
   index?: number
 }
 
@@ -219,17 +220,6 @@ const activeCount = computed<number>(() => {
   if (!cfg.value.Hotkeys) return 0
   return cfg.value.Hotkeys.filter((h: HotkeyItem) => h.Valid).length
 })
-
-function formatActions (actions: string[][]): string {
-  if (!actions || !Array.isArray(actions)) return ''
-  return (actions as unknown as unknown[]).map(a => {
-    if (typeof a === 'string') return a
-    const obj = a as Record<string, unknown>
-    if (obj.cmd) return `cmd: ${obj.cmd}`
-    if (obj.key) return `key: ${obj.key}`
-    return JSON.stringify(a)
-  }).join(' → ')
-}
 
 function oncheck (index: number, value: boolean): void {
   const row = cfg.value.Hotkeys?.[index]
@@ -266,6 +256,7 @@ function create (): void {
 
 function on_modify (): void {
   modal.editing = false
+  modal.Keys = modal.Keys.trim()
   const index = modal.index
   if (index !== undefined && cfg.value.Hotkeys) {
     const row = cfg.value.Hotkeys[index]

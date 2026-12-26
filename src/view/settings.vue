@@ -98,11 +98,9 @@
             <div class="slider-wrapper">
               <el-slider
                 v-model="proxy.TraceWidth"
-                :min="1"
-                :max="10"
+                v-bind="sliderBounds(proxy.TraceWidth, 1, 10)"
                 :marks="TraceWidthMarks"
                 :disabled="!proxy.DrawTrace"
-                show-stops
               />
               <span class="slider-value">{{ proxy.TraceWidth }}px</span>
             </div>
@@ -114,11 +112,9 @@
               <el-slider
                 v-model="proxy.FontSize"
                 :step="2"
-                :min="8"
-                :max="72"
+                v-bind="sliderBounds(proxy.FontSize, 8, 72)"
                 :marks="FontSizeMarks"
                 :disabled="!proxy.DrawResult"
-                show-stops
               />
               <span class="slider-value">{{ proxy.FontSize }}px</span>
             </div>
@@ -130,8 +126,8 @@
               <el-input-number
                 v-model="proxy.Offset"
                 :disabled="!proxy.DrawResult"
-                :min="0"
-                :max="500"
+                :min="Math.min(0, proxy.Offset)"
+                :max="Math.max(500, proxy.Offset)"
                 :step="10"
               />
               <span class="input-hint">{{ $t('offset_tip') }}</span>
@@ -157,8 +153,8 @@
                   <div class="input-with-unit">
                     <el-input-number
                       v-model="proxy.Timeout"
-                      :min="500"
-                      :max="3000"
+                      :min="Math.min(500, proxy.Timeout)"
+                      :max="Math.max(3000, proxy.Timeout)"
                       :step="100"
                     />
                     <el-tag size="small" type="info">ms</el-tag>
@@ -173,8 +169,8 @@
                   <div class="input-with-unit">
                     <el-input-number
                       v-model="proxy.StartDistance"
-                      :min="1"
-                      :max="50"
+                      :min="Math.min(1, proxy.StartDistance)"
+                      :max="Math.max(50, proxy.StartDistance)"
                     />
                     <el-tag size="small" type="info">px</el-tag>
                   </div>
@@ -188,9 +184,8 @@
                   <el-slider
                     v-model="proxy.Sensitive"
                     :step="5"
-                    :max="100"
+                    v-bind="sliderBounds(proxy.Sensitive, 0, 100)"
                     :marks="SensitiveMarks"
-                    show-stops
                   />
                 </div>
 
@@ -214,9 +209,10 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { sliderBounds } from '@/libs/util'
 import { useStore } from 'vuex'
 import { useI18n } from 'vue-i18n'
-import type { Config, MouseGestureConfig } from '@/types/index.ts'
+import type { Config } from '@/types/index.ts'
 
 const store = useStore()
 const { t } = useI18n()
@@ -230,8 +226,8 @@ const SensitiveMarks = computed(() => ({
   100: t('high')
 }))
 
-function handleCollapsedChange (state: string[]) {
-  if (state.length) {
+function handleCollapsedChange (state: import('element-plus').CollapseModelValue) {
+  if (Array.isArray(state) ? state.length : state !== '') {
     setTimeout(() => {
       const content = document.querySelector('.content-area')
       if (content) {
@@ -244,35 +240,7 @@ function handleCollapsedChange (state: string[]) {
   }
 }
 
-const proxy = computed<MouseGestureConfig>(() => {
-  const defaultCfg: MouseGestureConfig = {
-    Open: false,
-    StartDistance: 10,
-    Timeout: 1000,
-    RestoreEvent: false,
-    AddMode: false,
-    RandColor: false,
-    FailColor: '#CAD0D3',
-    DrawColor: '#E47542',
-    DrawResult: true,
-    DrawTrace: true,
-    TraceWidth: 3,
-    FontSize: 26,
-    Offset: 150,
-    TraceArrow: true,
-    Sensitive: 50,
-    WheelSwitch: false
-  }
-  if (!cfg.value.MouseGesture) return defaultCfg
-  const gestureCfg = cfg.value.MouseGesture
-  for (const k in defaultCfg) {
-    const key = k as keyof MouseGestureConfig
-    if (!Object.prototype.hasOwnProperty.call(gestureCfg, key)) {
-      (gestureCfg as Record<string, unknown>)[key] = defaultCfg[key]
-    }
-  }
-  return gestureCfg
-})
+const proxy = computed(() => cfg.value.MouseGesture!)
 </script>
 
 <style lang="less" scoped>

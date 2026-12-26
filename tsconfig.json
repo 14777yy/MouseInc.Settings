@@ -15,10 +15,12 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
-    "baseUrl": ".",
+    "types": ["vite/client"],
+    "allowJs": true,
     "paths": {
-      "@/*": ["src/*"],
-      "_c/*": ["src/components/*"]
+      "vuex": ["./node_modules/vuex/types/index.d.ts"],
+      "@/*": ["./src/*"],
+      "_c/*": ["./src/components/*"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],

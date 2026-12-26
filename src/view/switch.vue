@@ -18,10 +18,10 @@
           </div>
           <div class="switch-control">
             <el-switch
-              v-model="proxy[item.model]"
+              :model-value="proxy[item.model]"
               :disabled="item.disabledFn ? item.disabledFn(proxy) : false"
               :before-change="item.beforeChange"
-              @change="syncToStore"
+              @change="setOption(item.model, $event)"
             />
           </div>
         </div>
@@ -48,7 +48,7 @@
                   <div class="switch-desc">{{ item.label }}</div>
                 </div>
                 <div class="switch-control">
-                  <el-switch v-model="proxy[item.model]" @change="syncToStore" />
+                  <el-switch :model-value="proxy[item.model]" @change="setOption(item.model, $event)" />
                 </div>
               </div>
             </div>
@@ -58,7 +58,7 @@
             <div class="select-grid">
               <div class="select-item">
                 <label>{{ $t('volumecontrolsound') }}</label>
-                <el-select v-model="proxy.VolumeSoundIndex" class="full-width" @change="syncToStore">
+                <el-select :model-value="proxy.VolumeSoundIndex" class="full-width" @change="setOption('VolumeSoundIndex', $event)">
                   <el-option
                     v-for="item in VolumeSoundList"
                     :value="item.value"
@@ -70,7 +70,7 @@
 
               <div class="select-item">
                 <label>{{ $t('keysound') }}</label>
-                <el-select v-model="proxy.KeySoundIndex" class="full-width" @change="syncToStore">
+                <el-select :model-value="proxy.KeySoundIndex" class="full-width" @change="setOption('KeySoundIndex', $event)">
                   <el-option
                     v-for="item in KeySoundList"
                     :value="item.value"
@@ -82,7 +82,7 @@
 
               <div class="select-item">
                 <label>{{ $t('ocrapi') }}</label>
-                <el-select v-model="proxy.OcrService" class="full-width" @change="syncToStore">
+                <el-select :model-value="proxy.OcrService" class="full-width" @change="setOption('OcrService', $event)">
                   <el-option
                     v-for="item in OcrApiList"
                     :value="item.value"
@@ -100,7 +100,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed } from 'vue'
 import { useStore } from 'vuex'
 import { useI18n } from 'vue-i18n'
 import { ElMessageBox } from 'element-plus'
@@ -110,7 +110,7 @@ const store = useStore()
 const { t } = useI18n()
 const cfg = computed<Config>(() => store.getters.cfg)
 
-const switchList = computed<SwitchItem[]>(() => [
+const switchList = computed<SwitchItem<ProxyConfig>[]>(() => [
   {
     title: t('mousegesture'),
     label: t('mousegesture_label'),
@@ -207,7 +207,7 @@ function BeforeShowTrayIconChange (): boolean | Promise<boolean> {
   })
 }
 
-const moreSwitchList = computed<SwitchItem[]>(() => [
+const moreSwitchList = computed<SwitchItem<ProxyConfig>[]>(() => [
   {
     title: t('capslockled'),
     label: t('capslockled_label'),
@@ -282,15 +282,15 @@ const KeySoundList = computed<SelectOption[]>(() => [
 const OcrApiList = computed<SelectOption[]>(() => [
   {
     value: 0,
-    label: '自有'
+    label: t('ocr_own')
   },
   {
     value: 1,
-    label: '有道'
+    label: t('ocr_youdao')
   },
   {
     value: 2,
-    label: '飞桨'
+    label: t('ocr_paddle')
   }
 ])
 
@@ -321,98 +321,50 @@ interface ProxyConfig {
   OcrService: number
 }
 
-// 创建一个响应式的本地状态对象
-const proxy = ref<ProxyConfig>({
-  MouseGestureOpen: false,
-  WheelSwitch: false,
-  WheelEdgeOpen: false,
-  HotCornerOpen: false,
-  ClipboardManagerOpen: false,
-  KeycastOpen: false,
-  AltDrag: true,
-  WheelAltControl: false,
-  VolumeControlSound: false,
-  KeySound: false,
-  ShowIme: false,
-  QuickJump: false,
-  IgnoreFullScreen: false,
-  ShowTrayIcon: true,
-  CapsLockLed: false,
-  CapsUnlock: false,
-  WheelThrough: false,
-  WheelNatural: false,
-  AutoClip: false,
-  FastPaste: false,
-  Administrator: false,
-  VolumeSoundIndex: 0,
-  KeySoundIndex: 0,
-  OcrService: 0
-})
+const proxy = computed<ProxyConfig>(() => ({
+  MouseGestureOpen: cfg.value.MouseGesture?.Open ?? false,
+  WheelSwitch: cfg.value.MouseGesture?.WheelSwitch ?? false,
+  WheelEdgeOpen: cfg.value.WheelEdge?.Open ?? false,
+  HotCornerOpen: cfg.value.HotCorner?.Open ?? false,
+  ClipboardManagerOpen: cfg.value.ClipboardManager?.Open ?? false,
+  KeycastOpen: cfg.value.Keycast?.Open ?? false,
+  AltDrag: cfg.value.AltDrag ?? true,
+  WheelAltControl: cfg.value.WheelAltControl ?? false,
+  VolumeControlSound: cfg.value.VolumeControlSound ?? false,
+  KeySound: cfg.value.KeySound ?? false,
+  ShowIme: cfg.value.ShowIme ?? false,
+  QuickJump: cfg.value.QuickJump ?? false,
+  IgnoreFullScreen: cfg.value.IgnoreFullScreen ?? false,
+  ShowTrayIcon: cfg.value.ShowTrayIcon ?? true,
+  CapsLockLed: cfg.value.CapsLockLed ?? false,
+  CapsUnlock: cfg.value.CapsUnlock ?? false,
+  WheelThrough: cfg.value.WheelThrough ?? false,
+  WheelNatural: cfg.value.WheelNatural ?? false,
+  AutoClip: cfg.value.AutoClip ?? false,
+  FastPaste: cfg.value.FastPaste ?? false,
+  Administrator: cfg.value.Administrator ?? false,
+  VolumeSoundIndex: cfg.value.VolumeSoundIndex ?? 0,
+  KeySoundIndex: cfg.value.KeySoundIndex ?? 0,
+  OcrService: cfg.value.OcrService ?? 0
+}))
 
-// 初始化本地状态
-watch(cfg, () => {
-  if (cfg.value.MouseGesture) {
-    proxy.value = {
-      MouseGestureOpen: cfg.value.MouseGesture.Open,
-      WheelSwitch: cfg.value.MouseGesture.WheelSwitch,
-      WheelEdgeOpen: cfg.value.WheelEdge?.Open ?? false,
-      HotCornerOpen: cfg.value.HotCorner?.Open ?? false,
-      ClipboardManagerOpen: cfg.value.ClipboardManager?.Open ?? false,
-      KeycastOpen: cfg.value.Keycast?.Open ?? false,
-      AltDrag: cfg.value.AltDrag,
-      WheelAltControl: cfg.value.WheelAltControl,
-      VolumeControlSound: cfg.value.VolumeControlSound,
-      KeySound: cfg.value.KeySound,
-      ShowIme: cfg.value.ShowIme,
-      QuickJump: cfg.value.QuickJump,
-      IgnoreFullScreen: cfg.value.IgnoreFullScreen,
-      ShowTrayIcon: cfg.value.ShowTrayIcon,
-      CapsLockLed: cfg.value.CapsLockLed,
-      CapsUnlock: cfg.value.CapsUnlock,
-      WheelThrough: cfg.value.WheelThrough,
-      WheelNatural: cfg.value.WheelNatural,
-      AutoClip: cfg.value.AutoClip,
-      FastPaste: cfg.value.FastPaste,
-      Administrator: cfg.value.Administrator,
-      VolumeSoundIndex: cfg.value.VolumeSoundIndex,
-      KeySoundIndex: cfg.value.KeySoundIndex,
-      OcrService: cfg.value.OcrService
-    }
-  }
-}, { immediate: true })
+const sections = {
+  MouseGestureOpen: 'MouseGesture', WheelSwitch: 'MouseGesture', WheelEdgeOpen: 'WheelEdge',
+  HotCornerOpen: 'HotCorner', ClipboardManagerOpen: 'ClipboardManager', KeycastOpen: 'Keycast'
+} as const
 
-const syncToStore = () => {
-  const val = proxy.value
-  if (cfg.value.MouseGesture) {
-    store.commit('updateConfig', { key: 'MouseGesture', value: { ...cfg.value.MouseGesture, Open: val.MouseGestureOpen, WheelSwitch: val.WheelSwitch } })
-    if (cfg.value.WheelEdge) store.commit('updateConfig', { key: 'WheelEdge', value: { ...cfg.value.WheelEdge, Open: val.WheelEdgeOpen } })
-    if (cfg.value.HotCorner) store.commit('updateConfig', { key: 'HotCorner', value: { ...cfg.value.HotCorner, Open: val.HotCornerOpen } })
-    if (cfg.value.ClipboardManager) store.commit('updateConfig', { key: 'ClipboardManager', value: { ...cfg.value.ClipboardManager, Open: val.ClipboardManagerOpen } })
-    if (cfg.value.Keycast) store.commit('updateConfig', { key: 'Keycast', value: { ...cfg.value.Keycast, Open: val.KeycastOpen } })
-    
-    store.commit('updateConfig', { key: 'AltDrag', value: val.AltDrag })
-    store.commit('updateConfig', { key: 'WheelAltControl', value: val.WheelAltControl })
-    store.commit('updateConfig', { key: 'VolumeControlSound', value: val.VolumeControlSound })
-    store.commit('updateConfig', { key: 'KeySound', value: val.KeySound })
-    store.commit('updateConfig', { key: 'ShowIme', value: val.ShowIme })
-    store.commit('updateConfig', { key: 'QuickJump', value: val.QuickJump })
-    store.commit('updateConfig', { key: 'IgnoreFullScreen', value: val.IgnoreFullScreen })
-    store.commit('updateConfig', { key: 'ShowTrayIcon', value: val.ShowTrayIcon })
-    store.commit('updateConfig', { key: 'CapsLockLed', value: val.CapsLockLed })
-    store.commit('updateConfig', { key: 'CapsUnlock', value: val.CapsUnlock })
-    store.commit('updateConfig', { key: 'WheelThrough', value: val.WheelThrough })
-    store.commit('updateConfig', { key: 'WheelNatural', value: val.WheelNatural })
-    store.commit('updateConfig', { key: 'AutoClip', value: val.AutoClip })
-    store.commit('updateConfig', { key: 'FastPaste', value: val.FastPaste })
-    store.commit('updateConfig', { key: 'Administrator', value: val.Administrator })
-    store.commit('updateConfig', { key: 'VolumeSoundIndex', value: val.VolumeSoundIndex })
-    store.commit('updateConfig', { key: 'KeySoundIndex', value: val.KeySoundIndex })
-    store.commit('updateConfig', { key: 'OcrService', value: val.OcrService })
+function setOption(key: keyof ProxyConfig, value: boolean | number | string) {
+  if (Object.hasOwn(sections, key)) {
+    const section = sections[key as keyof typeof sections]
+    const field = key === 'WheelSwitch' ? 'WheelSwitch' : 'Open'
+    store.commit('updateConfig', { key: section, value: { ...cfg.value[section], [field]: value } })
+  } else {
+    store.commit('updateConfig', { key, value })
   }
 }
 
-function handleCollpasedChange (state: string[]) {
-  if (state.length) {
+function handleCollpasedChange (state: import('element-plus').CollapseModelValue) {
+  if (Array.isArray(state) ? state.length : state !== '') {
     setTimeout(() => {
       const content = document.querySelector('.content-area')
       if (content) {

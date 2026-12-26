@@ -1,8 +1,10 @@
-export default {
+import { defineComponent, type PropType } from 'vue'
+import type { MenuItem } from '@/types'
+export default defineComponent({
   props: {
     parentItem: {
-      type: Object,
-      default: () => {}
+      type: Object as PropType<MenuItem>,
+      default: () => ({ name: '' })
     },
     theme: String,
     iconSize: Number
@@ -18,4 +20,4 @@ export default {
       return this.theme === 'dark' ? '#fff' : '#495060'
     }
   }
-}
+})

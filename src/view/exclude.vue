@@ -71,7 +71,7 @@ const store = useStore()
 const { t } = useI18n()
 const value = ref('')
 
-const cfg = computed(() => store.getters.cfg)
+const cfg = computed<{ Excludes?: string[] }>(() => store.getters.cfg)
 
 const remove = (index: number) => {
   if (cfg.value.Excludes) {
@@ -80,14 +80,19 @@ const remove = (index: number) => {
 }
 
 const add = () => {
-  if (value.value.indexOf('.') === -1) {
+  const program = value.value.trim()
+  if (!program.includes('.')) {
     ElMessage.error(t('exclude_warning'))
     return
   }
   if (!cfg.value.Excludes) {
     cfg.value.Excludes = []
   }
-  cfg.value.Excludes.push(value.value)
+  if (cfg.value.Excludes.some(item => item.toLowerCase() === program.toLowerCase())) {
+    ElMessage.warning(t('duplicate_program'))
+    return
+  }
+  cfg.value.Excludes.push(program)
   value.value = ''
 }
 </script>

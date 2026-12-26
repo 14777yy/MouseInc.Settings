@@ -33,7 +33,10 @@
 
         <div class="card-content">
           <el-input
-            v-model="info.Sign"
+            :model-value="editingIndex === i ? draftSign : info.Sign"
+            @focus="editingIndex = i; draftSign = info.Sign"
+            @update:model-value="draftSign = $event"
+            @blur="editingIndex = -1"
             size="small"
             @change="(val) => change(info, val)"
             class="pattern-input"
@@ -98,24 +101,24 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useStore } from 'vuex'
+import { ElMessage } from 'element-plus'
+import { useI18n } from 'vue-i18n'
 import { Delete } from '@element-plus/icons-vue'
-import type { Config } from '@/types/index.ts'
-
-interface GestureInfo {
-  Sign: string
-  [key: string]: unknown
-}
+import type { Config, GestureItem } from '@/types/index.ts'
 
 interface DeleteDialog {
   visible: boolean
-  info: GestureInfo | null
+  info: GestureItem | null
   pattern: string
 }
 
 const store = useStore()
+const { t } = useI18n()
 const cfg = computed<Config>(() => store.getters.cfg)
 const gestures = computed<Record<string, string>>(() => store.getters.gestures)
 
+const editingIndex = ref(-1)
+const draftSign = ref('')
 const hoverIndex = ref(-1)
 const draggingIndex = ref(-1)
 const deleteDialog = ref<DeleteDialog>({
@@ -124,17 +127,40 @@ const deleteDialog = ref<DeleteDialog>({
   pattern: ''
 })
 
-function imgsrc (info: GestureInfo): string {
+function imgsrc (info: GestureItem): string {
   return gestures.value[info.Sign] ? gestures.value[info.Sign] : gestures.value['placeholder']
 }
 
-function change (info: GestureInfo, value: string) {
-  gestures.value[value] = gestures.value[info.Sign]
-  delete gestures.value[info.Sign]
-  info.Sign = value
+const bindings = computed(() => [
+  ...(cfg.value.MatchGlobal ?? []),
+  ...(cfg.value.MatchCustom ?? []).flatMap(group => group.List ?? [])
+])
+
+function change (info: GestureItem, value: string) {
+  const oldSign = info.Sign
+  const sign = value.trim()
+  if (oldSign === sign) return
+  if (!sign || Object.hasOwn(Object.prototype, sign) || ['placeholder', 'WheelSwitchUp', 'WheelSwitchDown'].includes(sign) ||
+      Object.hasOwn(gestures.value, sign) || cfg.value.Gestures?.some(item => item.Sign === sign) ||
+      bindings.value.some(binding => binding.Sign === sign)) {
+    ElMessage.warning(t('invalid_gesture_name'))
+    return
+  }
+  if (Object.hasOwn(gestures.value, oldSign)) {
+    gestures.value[sign] = gestures.value[oldSign]
+    delete gestures.value[oldSign]
+  }
+  for (const binding of bindings.value) {
+    if (binding.Sign === oldSign) binding.Sign = sign
+  }
+  info.Sign = sign
 }
 
-function confirmDelete (info: GestureInfo) {
+function confirmDelete (info: GestureItem) {
+  if (bindings.value.some(binding => binding.Sign === info.Sign)) {
+    ElMessage.warning(t('gesture_in_use'))
+    return
+  }
   deleteDialog.value.info = info
   deleteDialog.value.pattern = info.Sign
   deleteDialog.value.visible = true
@@ -144,7 +170,7 @@ function executeDelete () {
   const info = deleteDialog.value.info
   if (info) {
     delete gestures.value[info.Sign]
-    const index = cfg.value.Gestures?.findIndex((item: unknown) => (item as GestureInfo).Sign === info.Sign)
+    const index = cfg.value.Gestures?.indexOf(info)
     if (index !== undefined && index !== -1) {
       cfg.value.Gestures?.splice(index, 1)
     }

@@ -58,7 +58,4 @@ declare module 'vue' {
     SideMenuItem: typeof import('./components/main/components/side-menu/side-menu-item.vue')['default']
     SiderTrigger: typeof import('./components/main/components/header-bar/sider-trigger/sider-trigger.vue')['default']
   }
-  export interface GlobalDirectives {
-    vLoading: typeof import('element-plus/es')['ElLoadingDirective']
-  }
 }
